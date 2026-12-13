@@ -6,9 +6,18 @@ const smooth=(a:number,b:number,k:number,dt:number)=>a+(b-a)*(1-Math.exp(-k*dt))
 export class VehiclePhysics {
  readonly state:VehicleState={x:0,z:0,yaw:0,speed:0,lateralSpeed:0,yawRate:0,gear:1};
  private steerAngle=0; private rpm=4500;
- private readonly mass=800, iz=1250, wheelbase=3.6, lf=1.62, lr=1.98;
- private readonly gravity=9.81, mu=1.72, area=1.55, airDensity=1.225, cd=.92;
- private readonly cornerFront=92000, cornerRear=98000;
+ private readonly mass=800;
+ private readonly iz=1250;
+ private readonly wheelbase=3.6;
+ private readonly lf=1.62;
+ private readonly lr=1.98;
+ private readonly gravity=9.81;
+ private readonly mu=1.72;
+ private readonly area=1.55;
+ private readonly airDensity=1.225;
+ private readonly cd=.92;
+ private readonly cornerFront=92000;
+ private readonly cornerRear=98000;
  private readonly ratios=[3.05,2.35,1.82,1.48,1.24,1.06,.92,.82];
  reset(x:number,z:number,yaw:number){Object.assign(this.state,{x,z,yaw,speed:0,lateralSpeed:0,yawRate:0,gear:1});this.steerAngle=0;this.rpm=4500;}
  step(input:DriverInput,dt:number){
@@ -22,7 +31,7 @@ export class VehiclePhysics {
   const drive=input.throttle*14500*curve*currentRatio/3.05;
   const downforce=.5*this.airDensity*this.area*3.2*vx*vx,totalLoad=this.mass*this.gravity+downforce;
   const frontLoad=totalLoad*this.lr/this.wheelbase,rearLoad=totalLoad*this.lf/this.wheelbase;
-  const rearMu=input.handbrake?.38:this.mu,drag=.5*this.airDensity*this.cd*2*vx*Math.abs(vx);
+  const rearMu=input.handbrake ? 0.38 : this.mu,drag=.5*this.airDensity*this.cd*2*vx*Math.abs(vx);
   let fx=drive-drag;
   if(input.brake>0){if(vx>.4)fx-=input.brake*Math.min(26000,this.mass*1.65*this.gravity);else if(vx<-.4)fx+=input.brake*Math.min(18000,this.mass*1.3*this.gravity);else if(!input.throttle)fx-=input.brake*6000*Math.sign(vx||1);}
   if(input.handbrake&&Math.abs(vx)>1)fx-=Math.sign(vx)*Math.min(9000,Math.abs(vx)*1800);
