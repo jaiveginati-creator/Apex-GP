@@ -1,26 +1,24 @@
 # Apex GP
 
-A browser-based racing simulator built with TypeScript, Three.js and Vite.
+Browser racing simulator built with TypeScript, Three.js and Vite.
 
-## Setup
-
+## Run locally
 1. Install Node.js 20.19+ or 22.12+.
-2. Run `npm install`.
-3. Put the licensed Monza circuit GLB at `public/models/monza.glb`.
-4. Put the licensed player car GLB at `public/models/apex-car.glb`.
-5. Run `npm run dev` and open the local URL printed by Vite.
-6. Run `npm run build` to type-check and create the production build.
+2. Run `npm install`, then `npm run dev`.
+3. Optional persistent assets: put the circuit at `public/models/monza.glb` and the player car at `public/models/apex-car.glb`.
+4. Run `npm run build` for a production build.
+
+## Load models in the game
+Open **LOAD ASSETS** and choose the circuit and car GLB files. Browser-selected files are loaded locally for the current tab only; they are not uploaded to GitHub or stored on a server. Select them again after refreshing. For permanent hosting, add the files to `public/models/` in the repository.
 
 ## Controls
-
-- W / Up: accelerate
-- S / Down: brake / reverse
-- A,D / Left,Right: steer
+- W / Up: throttle
+- S / Down: brake, then reverse
+- A,D / Left,Right: steering
 - Space: handbrake
-- R: reset car
+- R: reset
 
-## Prototype limitations
+## Vehicle model and current limitations
+The car uses a real-time single-track (bicycle) dynamics approximation: front/rear slip angles, saturating lateral tyre forces, yaw inertia, engine gearing, braking, aerodynamic drag and downforce. This is more physically grounded than the old arcade speed/heading controller, but it is not a full four-wheel tyre, suspension or differential simulation.
 
-This foundation loads the full circuit and player-car GLBs, follows terrain with a downward raycast, and provides basic arcade vehicle movement. The current safety boundary is a broad terrain-size limit, **not** accurate Monza track-edge collision. Proper track limits, kerbs, walls, suspension, tyre forces and wheel animation must be built from the actual imported model and tested in-browser.
-
-The car asset is normalised to an approximate 4.8 m length. Its forward direction and spawn point may need adjustment after inspecting the actual GLBs.
+The broad world boundary is only a safety guard, not Monza road-edge or barrier collision. Exact track limits, kerbs, barrier colliders, spawn placement and asset orientation still need calibration against the actual uploaded GLBs and browser testing.
