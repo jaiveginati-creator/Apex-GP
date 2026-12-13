@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { VehiclePhysics } from './physics';
 import './style.css';
 
 const ASSETS = { track: '/models/monza.glb', car: '/models/apex-car.glb' };
@@ -23,6 +24,12 @@ const CONFIG = {
 };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+const trackInput=document.querySelector<HTMLInputElement>('#track-file')!;
+const carInput=document.querySelector<HTMLInputElement>('#car-file')!;
+const uploadPanel=document.querySelector<HTMLDivElement>('#uploads')!;
+const uploadToggle=document.querySelector<HTMLButtonElement>('#upload-toggle')!;
+const trackName=document.querySelector<HTMLElement>('#track-name')!;
+const carName=document.querySelector<HTMLElement>('#car-name')!;
 const loading = document.querySelector<HTMLDivElement>('#loading')!;
 const errorBox = document.querySelector<HTMLDivElement>('#error')!;
 const speedReadout = document.querySelector<HTMLElement>('#speed')!;
@@ -50,6 +57,7 @@ scene.add(sun);
 
 const loader = new GLTFLoader();
 const clock = new THREE.Clock();
+const physics = new VehiclePhysics();
 const raycaster = new THREE.Raycaster();
 const down = new THREE.Vector3(0, -1, 0);
 const worldUp = new THREE.Vector3(0, 1, 0);
@@ -58,14 +66,11 @@ let track: THREE.Group | null = null;
 let car: THREE.Group | null = null;
 let carVisual: THREE.Object3D | null = null;
 let groundMeshes: THREE.Mesh[] = [];
-let speed = 0;
-let steering = 0;
 let heading = CONFIG.spawnHeading;
 let grounded = false;
 let offTrack = false;
 let elapsed = 0;
 
-const velocity = new THREE.Vector3();
 const cameraTarget = new THREE.Vector3();
 const desiredCamera = new THREE.Vector3();
 const carForward = new THREE.Vector3();
@@ -126,48 +131,18 @@ function resetCar() {
   car.position.y += 1;
   heading = CONFIG.spawnHeading;
   car.rotation.set(0, heading, 0);
-  speed = 0;
-  steering = 0;
-  velocity.set(0, 0, 0);
+  physics.reset(CONFIG.spawn.x,CONFIG.spawn.z,heading);
 }
 
-function updatePhysics(dt: number) {
-  if (!car) return;
-  const throttle = Number(keys.has('KeyW') || keys.has('ArrowUp'));
-  const brake = Number(keys.has('KeyS') || keys.has('ArrowDown'));
-  const steerInput = Number(keys.has('KeyD') || keys.has('ArrowRight')) - Number(keys.has('KeyA') || keys.has('ArrowLeft'));
-  const handbrake = keys.has('Space');
-
-  const accel = throttle * CONFIG.acceleration;
-  if (brake) speed = THREE.MathUtils.damp(speed, speed > 0 ? 0 : -CONFIG.maxReverseSpeed, CONFIG.braking / 10, dt);
-  else if (accel) speed += accel * dt;
-  else speed = THREE.MathUtils.damp(speed, 0, CONFIG.rollingResistance + Math.abs(speed) * CONFIG.drag, dt);
-
-  speed = THREE.MathUtils.clamp(speed, -CONFIG.maxReverseSpeed, CONFIG.maxForwardSpeed);
-  const speedFactor = THREE.MathUtils.clamp(Math.abs(speed) / 8, 0, 1);
-  const targetSteer = steerInput * CONFIG.steeringRate * THREE.MathUtils.lerp(0.35, 1, speedFactor);
-  steering = THREE.MathUtils.damp(steering, targetSteer, 7, dt);
-  const gripFactor = handbrake ? 0.28 : 1;
-  heading += steering * (speed / 18) * dt * gripFactor;
-
-  carForward.set(Math.sin(heading), 0, Math.cos(heading));
-  velocity.copy(carForward).multiplyScalar(speed);
-  car.position.addScaledVector(velocity, dt);
-  car.rotation.y = heading;
-
-  // Basic world-edge safety collision until real Monza road-edge colliders are authored.
-  const radius = CONFIG.safetyBounds;
-  if (Math.abs(car.position.x) > radius || Math.abs(car.position.z) > radius) {
-    car.position.x = THREE.MathUtils.clamp(car.position.x, -radius, radius);
-    car.position.z = THREE.MathUtils.clamp(car.position.z, -radius, radius);
-    speed *= -0.18;
-    setStatus('BOUNDARY');
-  } else {
-    setStatus(offTrack ? 'OFF TRACK' : 'READY');
-  }
-  if (handbrake) speed *= Math.max(0, 1 - 1.8 * dt);
+function updatePhysics(dt:number){
+ if(!car)return;
+ const input={throttle:Number(keys.has('KeyW')||keys.has('ArrowUp')),brake:Number(keys.has('KeyS')||keys.has('ArrowDown')),steer:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),handbrake:keys.has('Space')};
+ physics.step(input,dt);const s=physics.state;
+ car.position.x=s.x;car.position.z=s.z;car.rotation.y=s.yaw;heading=s.yaw;
+ const b=CONFIG.safetyBounds;
+ if(Math.abs(s.x)>b||Math.abs(s.z)>b){s.x=THREE.MathUtils.clamp(s.x,-b,b);s.z=THREE.MathUtils.clamp(s.z,-b,b);s.speed*=-.15;setStatus('WORLD LIMIT');}
+ else setStatus(grounded?'READY':'AIRBORNE');
 }
-
 function updateCamera(dt: number) {
   if (!car) return;
   carForward.set(Math.sin(heading), 0, Math.cos(heading));
@@ -185,8 +160,8 @@ function animate() {
   updateGround(dt);
   updateCamera(dt);
   renderer.render(scene, camera);
-  speedReadout.textContent = String(Math.round(Math.abs(speed) * 3.6));
-  gearReadout.textContent = speed < -0.5 ? 'R' : speed < 0.5 ? 'N' : String(Math.min(8, Math.max(1, Math.floor(Math.abs(speed) / 12) + 1)));
+  speedReadout.textContent = String(Math.round(Math.abs(physics.state.speed) * 3.6));
+  gearReadout.textContent = physics.state.speed < -0.5 ? 'R' : String(physics.state.gear);
 }
 
 async function loadAssets() {
@@ -214,6 +189,7 @@ async function loadAssets() {
     const centre = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     CONFIG.spawn.set(centre.x, bounds.min.y + 2, centre.z);
+    trackName.textContent='TRACK: '+(track.userData.fileName||'Monza GLB');
     CONFIG.safetyBounds = Math.max(size.x, size.z) * 0.48;
     scene.add(new THREE.GridHelper(Math.max(size.x, size.z), 40, 0x4c555d, 0x303840));
     setStatus('TRACK LOADED');
@@ -231,6 +207,7 @@ async function loadAssets() {
       showError('Car model not found at /models/apex-car.glb. Showing a temporary placeholder until you add the GLB.');
     }
     scene.add(car);
+    carName.textContent='CAR: '+(car.userData.fileName||'Car GLB');
     resetCar();
     loading.classList.add('hidden');
     setStatus('READY');
@@ -249,6 +226,12 @@ async function loadAssets() {
   }
 }
 
+function parseLocalModel(file:File):Promise<THREE.Group>{return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read file'));reader.onload=()=>loader.parse(reader.result as ArrayBuffer,'',g=>{g.scene.userData.fileName=file.name;resolve(g.scene);},reject);reader.readAsArrayBuffer(file);});}
+async function uploadTrack(file:File){try{const root=await parseLocalModel(file);if(track)scene.remove(track);track=root;root.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(root),centre=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());CONFIG.spawn.set(centre.x,bounds.min.y+2,centre.z);CONFIG.safetyBounds=Math.max(size.x,size.z)*.48;groundMeshes=[];root.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh)groundMeshes.push(m);});scene.add(root);trackName.textContent='TRACK: '+file.name;resetCar();setStatus('TRACK LOADED');}catch(e){showError('Track upload failed: '+String(e));}}
+async function uploadCar(file:File){try{const root=await parseLocalModel(file);if(car)scene.remove(car);car=new THREE.Group();carVisual=root;normaliseCar(root);car.add(root);scene.add(car);carName.textContent='CAR: '+file.name;resetCar();setStatus('CAR LOADED');}catch(e){showError('Car upload failed: '+String(e));}}
+uploadToggle.addEventListener('click',()=>{uploadPanel.classList.toggle('open');uploadToggle.setAttribute('aria-expanded',String(uploadPanel.classList.contains('open')));});
+trackInput.addEventListener('change',()=>{const f=trackInput.files?.[0];if(f)void uploadTrack(f);});
+carInput.addEventListener('change',()=>{const f=carInput.files?.[0];if(f)void uploadCar(f);});
 window.addEventListener('keydown', event => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
