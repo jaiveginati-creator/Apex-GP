@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090b0e" />
+    <title>APEX GP — Monza</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="hud">
+        <div class="brand">APEX<span>GP</span></div>
+        <div class="track-label">AUTODROMO NAZIONALE MONZA <small>2020 LAYOUT · DEVELOPMENT BUILD</small></div>
+        <div class="telemetry"><div><small>SPEED</small><strong id="speed">0</strong><small>KM/H</small></div><div><small>GEAR</small><strong id="gear">N</strong></div><div><small>STATUS</small><strong id="status">LOADING</strong></div></div>
+      </div>
+      <div id="loading">LOADING CIRCUIT & CAR…</div>
+      <div id="help">WASD / ARROWS · DRIVE<br>SPACE · HANDBRAKE &nbsp; R · RESET</div>
+      <div id="error" role="status"></div>
+      <canvas id="game"></canvas>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
