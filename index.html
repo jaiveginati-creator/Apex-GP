@@ -3,20 +3,98 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#090b0e" />
-    <title>APEX GP — Monza</title>
+    <meta name="theme-color" content="#08090c" />
+    <meta name="description" content="APEX GP — a browser-based racing simulator by Team Pineapple." />
+    <title>APEX GP — Team Pineapple</title>
   </head>
   <body>
     <div id="app">
+      <canvas id="game" aria-label="Apex GP racing simulator"></canvas>
+
+      <section id="intro" class="intro-screen">
+        <div class="intro-grid"></div>
+        <div class="intro-content">
+          <div class="pineapple-mark"><span>TP</span></div>
+          <p class="eyebrow">AN INDEPENDENT RACING PROJECT</p>
+          <div class="studio-name">TEAM <b>PINEAPPLE</b></div>
+          <div class="intro-rule"></div>
+          <p class="intro-caption">BUILT FOR THE LOVE OF RACING.</p>
+        </div>
+        <button id="skip-intro" class="skip-intro">SKIP INTRO <span>↗</span></button>
+      </section>
+
+      <main id="home" class="home-screen" aria-label="Main menu">
+        <div class="home-backdrop"></div>
+        <div class="home-vignette"></div>
+        <header class="topbar">
+          <a class="wordmark" href="#" aria-label="Apex GP home">APEX<span>GP</span><i>™</i></a>
+          <div class="topbar-centre"><span class="live-dot"></span> DEVELOPMENT BUILD <span class="topbar-divider">/</span> SEASON 01</div>
+          <button class="topbar-icon" id="about-button" aria-label="About Apex GP">i</button>
+        </header>
+
+        <div class="home-layout">
+          <section class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-line"></span> THE NEXT GENERATION OF BROWSER RACING</p>
+            <h1>FEEL THE<br/><em>APEX.</em></h1>
+            <p class="hero-description">Every corner has a consequence.<br/>Every lap tells a story.</p>
+            <div class="hero-actions">
+              <button id="race-button" class="primary-button"><span>ENTER THE CIRCUIT</span><b>↗</b></button>
+              <button class="secondary-button" data-panel="weekend">RACE WEEKEND <span>→</span></button>
+            </div>
+            <div class="hero-meta"><span>01</span><i></i> BUILT BY TEAM PINEAPPLE</div>
+          </section>
+
+          <aside class="right-rail">
+            <div class="featured-label"><span>FEATURED CIRCUIT</span><b>01 / 06</b></div>
+            <div class="circuit-name">MONZA</div>
+            <div class="circuit-subtitle">AUTODROMO NAZIONALE</div>
+            <div class="circuit-stats">
+              <div><b>5.793</b><small>KM LENGTH</small></div>
+              <div><b>11</b><small>CORNERS</small></div>
+              <div><b>ITALY</b><small>LOCATION</small></div>
+            </div>
+            <div class="circuit-status"><span></span> CIRCUIT IN DEVELOPMENT</div>
+          </aside>
+        </div>
+
+        <nav class="bottom-nav" aria-label="Game sections">
+          <button class="nav-item active" data-panel="home"><span>01</span> HOME</button>
+          <button class="nav-item" data-panel="garage"><span>02</span> GARAGE</button>
+          <button class="nav-item" data-panel="circuits"><span>03</span> CIRCUITS</button>
+          <button class="nav-item" data-panel="time-trial"><span>04</span> TIME TRIAL</button>
+          <button class="nav-item" data-panel="settings"><span>05</span> SETTINGS</button>
+          <div class="nav-credit">APEX GP <span>©</span> TEAM PINEAPPLE</div>
+        </nav>
+      </main>
+
+      <section id="panel-modal" class="panel-modal" aria-live="polite">
+        <div class="panel-card">
+          <button id="panel-close" class="panel-close" aria-label="Close">×</button>
+          <p class="eyebrow">APEX GP / IN DEVELOPMENT</p>
+          <h2 id="panel-title">COMING SOON</h2>
+          <p id="panel-description">This part of the experience is being built.</p>
+          <span class="panel-tag">PLANNED FOR A FUTURE UPDATE</span>
+        </div>
+      </section>
+
       <div id="hud">
         <div class="brand">APEX<span>GP</span></div>
         <div class="track-label">AUTODROMO NAZIONALE MONZA <small>2020 LAYOUT · DEVELOPMENT BUILD</small></div>
         <div class="telemetry"><div><small>SPEED</small><strong id="speed">0</strong><small>KM/H</small></div><div><small>GEAR</small><strong id="gear">N</strong></div><div><small>STATUS</small><strong id="status">LOADING</strong></div></div>
       </div>
-      <button id="upload-toggle" aria-expanded="false">LOAD ASSETS +</button><section id="uploads"><b>LOCAL MODEL UPLOAD</b><p>Select GLB files from your computer. They load in this browser tab only.</p><label>CIRCUIT MODEL<input id="track-file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"></label><small id="track-name">TRACK: default /models/monza.glb</small><label>PLAYER CAR<input id="car-file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"></label><small id="car-name">CAR: default /models/apex-car.glb</small><small>Choose again after refreshing. For permanent assets, add them to public/models/.</small></section><div id="loading">LOADING CIRCUIT & CAR…</div>
+      <button id="upload-toggle" aria-expanded="false">LOAD ASSETS +</button>
+      <section id="uploads">
+        <b>LOCAL MODEL UPLOAD</b><p>Select GLB files from your computer. They load in this browser tab only.</p>
+        <label>CIRCUIT MODEL<input id="track-file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"></label>
+        <small id="track-name">TRACK: default /models/monza.glb</small>
+        <label>PLAYER CAR<input id="car-file" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json"></label>
+        <small id="car-name">CAR: default /models/apex-car.glb</small>
+        <small>Choose again after refreshing. For permanent assets, add them to public/models/.</small>
+      </section>
+      <button id="back-home" class="back-home">← MAIN MENU</button>
+      <div id="loading">LOADING CIRCUIT &amp; CAR…</div>
       <div id="help">WASD / ARROWS · DRIVE<br>SPACE · HANDBRAKE &nbsp; R · RESET</div>
       <div id="error" role="status"></div>
-      <canvas id="game"></canvas>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
