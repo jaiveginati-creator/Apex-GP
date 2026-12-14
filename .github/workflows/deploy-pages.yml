@@ -2,7 +2,7 @@ name: Deploy Apex GP to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, ui/team-pineapple-intro-home]
   workflow_dispatch:
 
 permissions:
@@ -37,7 +37,7 @@ jobs:
 
   deploy:
     environment:
-      name: github-pages
+      name: ${{ github.ref_name == 'main' && 'github-pages' || 'github-pages-preview' }}
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
