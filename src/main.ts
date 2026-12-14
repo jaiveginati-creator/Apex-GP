@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VehiclePhysics } from './physics';
 import './style.css';
 
-const ASSETS = { track: '/models/monza.glb', car: '/models/apex-car.glb' };
+const ASSETS = { track: `${import.meta.env.BASE_URL}models/monza.glb`, car: `${import.meta.env.BASE_URL}models/apex-car.glb` };
 const CONFIG = {
   // Tune these after seeing the imported model in the browser.
   carLengthMetres: 4.8,
