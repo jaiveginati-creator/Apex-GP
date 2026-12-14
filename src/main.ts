@@ -246,5 +246,72 @@ window.addEventListener('resize', () => {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 });
 
-loadAssets();
-animate();
+
+let gameStarted = false;
+const intro = document.querySelector<HTMLElement>('#intro')!;
+const home = document.querySelector<HTMLElement>('#home')!;
+const raceButton = document.querySelector<HTMLButtonElement>('#race-button')!;
+const skipIntro = document.querySelector<HTMLButtonElement>('#skip-intro')!;
+const backHome = document.querySelector<HTMLButtonElement>('#back-home')!;
+const hud = document.querySelector<HTMLElement>('#hud')!;
+const help = document.querySelector<HTMLElement>('#help')!;
+const uploadButton = document.querySelector<HTMLButtonElement>('#upload-toggle')!;
+const loadingOverlay = document.querySelector<HTMLElement>('#loading')!;
+const panelModal = document.querySelector<HTMLElement>('#panel-modal')!;
+const panelTitle = document.querySelector<HTMLElement>('#panel-title')!;
+const panelDescription = document.querySelector<HTMLElement>('#panel-description')!;
+
+function revealHome() {
+  intro.classList.add('exit');
+  home.classList.add('visible');
+}
+const introTimer = window.setTimeout(revealHome, 3100);
+skipIntro.addEventListener('click', () => { window.clearTimeout(introTimer); revealHome(); });
+
+const panelCopy: Record<string, [string, string]> = {
+  garage: ['THE GARAGE', 'Your cars, liveries, setups and team equipment will live here. The garage is planned for a future update.'],
+  circuits: ['CIRCUITS', 'Monza is our first circuit. More tracks will be added as the simulator develops.'],
+  'time-trial': ['TIME TRIAL', 'Set a lap, chase a personal best and compare your pace. The timing system is planned for a future update.'],
+  settings: ['SETTINGS', 'Graphics, audio, controls and accessibility options will be added here.'],
+  weekend: ['RACE WEEKEND', 'Practice, qualifying and race sessions will be built on top of the driving foundation.'],
+  about: ['TEAM PINEAPPLE', 'APEX GP is an independent browser-based racing simulator, built step by step by Team Pineapple.']
+};
+function openPanel(key: string) {
+  if (key === 'home') return;
+  const copy = panelCopy[key] ?? ['COMING SOON', 'This part of the experience is being built.'];
+  panelTitle.textContent = copy[0];
+  panelDescription.textContent = copy[1];
+  panelModal.classList.add('open');
+}
+document.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach(button => {
+  button.addEventListener('click', () => openPanel(button.dataset.panel ?? ''));
+});
+document.querySelector<HTMLButtonElement>('#about-button')!.addEventListener('click', () => openPanel('about'));
+document.querySelector<HTMLButtonElement>('#panel-close')!.addEventListener('click', () => panelModal.classList.remove('open'));
+panelModal.addEventListener('click', event => { if (event.target === panelModal) panelModal.classList.remove('open'); });
+
+async function enterCircuit() {
+  if (gameStarted) return;
+  gameStarted = true;
+  home.classList.remove('visible');
+  panelModal.classList.remove('open');
+  canvas.classList.add('active');
+  hud.style.display = 'flex';
+  help.style.display = 'block';
+  uploadButton.style.display = 'block';
+  backHome.classList.add('visible');
+  loadingOverlay.classList.add('visible');
+  await loadAssets();
+  animate();
+}
+raceButton.addEventListener('click', () => { void enterCircuit(); });
+backHome.addEventListener('click', () => {
+  home.classList.add('visible');
+  canvas.classList.remove('active');
+  hud.style.display = 'none';
+  help.style.display = 'none';
+  uploadButton.style.display = 'none';
+  backHome.classList.remove('visible');
+  uploadPanel.classList.remove('open');
+});
+
