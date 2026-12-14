@@ -301,7 +301,6 @@ backHome.addEventListener('click', () => {
   canvas.classList.remove('active');
   hud.style.display = 'none';
   help.style.display = 'none';
-  uploadButton.style.display = 'none';
   backHome.classList.remove('visible');
 });
 
