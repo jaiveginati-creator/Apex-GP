@@ -1,24 +1,34 @@
 # Apex GP
 
-Browser racing simulator built with TypeScript, Three.js and Vite.
+A browser-based Formula racing simulator being developed from the ground up.
 
-## Run locally
-1. Install Node.js 20.19+ or 22.12+.
-2. Run `npm install`, then `npm run dev`.
-3. Optional persistent assets: put the circuit at `public/models/monza.glb` and the player car at `public/models/apex-car.glb`.
-4. Run `npm run build` for a production build.
+## Development
 
-## Load models in the game
-Open **LOAD ASSETS** and choose the circuit and car GLB files. Browser-selected files are loaded locally for the current tab only; they are not uploaded to GitHub or stored on a server. Select them again after refreshing. For permanent hosting, add the files to `public/models/` in the repository.
+Requirements:
+- Node.js 22 or newer
+- npm
 
-## Controls
-- W / Up: throttle
-- S / Down: brake, then reverse
-- A,D / Left,Right: steering
-- Space: handbrake
-- R: reset
+Run locally:
 
-## Vehicle model and current limitations
-The car uses a real-time single-track (bicycle) dynamics approximation: front/rear slip angles, saturating lateral tyre forces, yaw inertia, engine gearing, braking, aerodynamic drag and downforce. This is more physically grounded than the old arcade speed/heading controller, but it is not a full four-wheel tyre, suspension or differential simulation.
+```bash
+npm install
+npm run dev
+```
 
-The broad world boundary is only a safety guard, not Monza road-edge or barrier collision. Exact track limits, kerbs, barrier colliders, spawn placement and asset orientation still need calibration against the actual uploaded GLBs and browser testing.
+Create a production build:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Project principles
+
+- Browser-first, desktop-quality rendering.
+- TypeScript and Three.js.
+- Cars are the only externally sourced 3D assets.
+- Circuit geometry, environment, materials, rendering integration, physics, race systems, UI and audio are developed in this project.
+- Maximum graphics is the primary visual target, with scalable quality controls to follow.
+- No prebuilt circuit environments or complete racing-game frameworks.
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the system design and milestones.
