@@ -209,11 +209,11 @@ async function loadAssets() {
     scene.add(car);
     carName.textContent='CAR: '+(car.userData.fileName||'Car GLB');
     resetCar();
-    loading.classList.add('hidden');
+    loading.classList.remove('visible');
     setStatus('READY');
   } catch (trackError) {
     console.error(trackError);
-    loading.classList.add('hidden');
+    loading.classList.remove('visible');
     showError('Could not load /models/monza.glb. Put the Monza GLB in public/models/monza.glb, then refresh. A local placeholder scene is shown only if you add the track file.');
     setStatus('NO TRACK');
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x35433a }));
@@ -291,7 +291,15 @@ document.querySelector<HTMLButtonElement>('#panel-close')!.addEventListener('cli
 panelModal.addEventListener('click', event => { if (event.target === panelModal) panelModal.classList.remove('open'); });
 
 async function enterCircuit() {
-  if (gameStarted) return;
+  if (gameStarted) {
+    home.classList.remove('visible');
+    canvas.classList.add('active');
+    hud.style.display = 'flex';
+    help.style.display = 'block';
+    uploadButton.style.display = 'block';
+    backHome.classList.add('visible');
+    return;
+  }
   gameStarted = true;
   home.classList.remove('visible');
   panelModal.classList.remove('open');
