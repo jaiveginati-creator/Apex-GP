@@ -182,10 +182,26 @@ async function loadAssets() {
     const bounds = new THREE.Box3().setFromObject(track);
     const centre = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
-    CONFIG.spawn.set(centre.x, bounds.min.y + 2, centre.z);
+    const spawnMarker = track.getObjectByName('SPAWN_PLAYER');
+    if (spawnMarker) {
+      spawnMarker.updateMatrixWorld(true);
+      const markerPosition = new THREE.Vector3();
+      const markerRotation = new THREE.Quaternion();
+      spawnMarker.getWorldPosition(markerPosition);
+      spawnMarker.getWorldQuaternion(markerRotation);
+      const markerForward = new THREE.Vector3(0, 0, 1).applyQuaternion(markerRotation).normalize();
+      CONFIG.spawn.copy(markerPosition);
+      CONFIG.spawnHeading = Math.atan2(markerForward.x, markerForward.z);
+      console.info('[APEX GP] Spawn marker found:', CONFIG.spawn.toArray(), 'heading:', CONFIG.spawnHeading);
+      setStatus('SPAWN MARKER FOUND');
+    } else {
+      CONFIG.spawn.set(centre.x, bounds.min.y + 2, centre.z);
+      console.warn('[APEX GP] SPAWN_PLAYER marker not found. Using temporary track-bounds centre; this is not a confirmed grid position.');
+      showError('Temporary spawn position. Add a Blender Empty named SPAWN_PLAYER to place the car accurately.');
+      setStatus('TEMPORARY SPAWN');
+    }
     CONFIG.safetyBounds = Math.max(size.x, size.z) * 0.48;
-    scene.add(new THREE.GridHelper(Math.max(size.x, size.z), 40, 0x4c555d, 0x303840));
-    setStatus('TRACK LOADED');
+    console.info('[APEX GP] Track bounds:', { min: bounds.min.toArray(), max: bounds.max.toArray(), size: size.toArray() });
 
     try {
       const carGltf = await loader.loadAsync(ASSETS.car);
