@@ -24,12 +24,6 @@ const CONFIG = {
 };
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
-const trackInput=document.querySelector<HTMLInputElement>('#track-file')!;
-const carInput=document.querySelector<HTMLInputElement>('#car-file')!;
-const uploadPanel=document.querySelector<HTMLDivElement>('#uploads')!;
-const uploadToggle=document.querySelector<HTMLButtonElement>('#upload-toggle')!;
-const trackName=document.querySelector<HTMLElement>('#track-name')!;
-const carName=document.querySelector<HTMLElement>('#car-name')!;
 const loading = document.querySelector<HTMLDivElement>('#loading')!;
 const errorBox = document.querySelector<HTMLDivElement>('#error')!;
 const speedReadout = document.querySelector<HTMLElement>('#speed')!;
@@ -189,7 +183,6 @@ async function loadAssets() {
     const centre = bounds.getCenter(new THREE.Vector3());
     const size = bounds.getSize(new THREE.Vector3());
     CONFIG.spawn.set(centre.x, bounds.min.y + 2, centre.z);
-    trackName.textContent='TRACK: '+(track.userData.fileName||'Monza GLB');
     CONFIG.safetyBounds = Math.max(size.x, size.z) * 0.48;
     scene.add(new THREE.GridHelper(Math.max(size.x, size.z), 40, 0x4c555d, 0x303840));
     setStatus('TRACK LOADED');
@@ -204,17 +197,16 @@ async function loadAssets() {
       console.warn('Car GLB unavailable; using a temporary placeholder.', carError);
       car = new THREE.Group();
       addFallbackCar(car);
-      showError('Car model not found at /models/apex-car.glb. Showing a temporary placeholder until you add the GLB.');
+      showError('Car model missing. Add public/models/apex-car.glb to the repository.');
     }
     scene.add(car);
-    carName.textContent='CAR: '+(car.userData.fileName||'Car GLB');
     resetCar();
     loading.classList.remove('visible');
     setStatus('READY');
   } catch (trackError) {
     console.error(trackError);
     loading.classList.remove('visible');
-    showError('Could not load /models/monza.glb. Put the Monza GLB in public/models/monza.glb, then refresh. A local placeholder scene is shown only if you add the track file.');
+    showError('Monza model missing. Add public/models/monza.glb to the repository and reload.');
     setStatus('NO TRACK');
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({ color: 0x35433a }));
     ground.rotation.x = -Math.PI / 2;
@@ -226,12 +218,6 @@ async function loadAssets() {
   }
 }
 
-function parseLocalModel(file:File):Promise<THREE.Group>{return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read file'));reader.onload=()=>loader.parse(reader.result as ArrayBuffer,'',g=>{g.scene.userData.fileName=file.name;resolve(g.scene);},reject);reader.readAsArrayBuffer(file);});}
-async function uploadTrack(file:File){try{const root=await parseLocalModel(file);if(track)scene.remove(track);track=root;root.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(root),centre=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());CONFIG.spawn.set(centre.x,bounds.min.y+2,centre.z);CONFIG.safetyBounds=Math.max(size.x,size.z)*.48;groundMeshes=[];root.traverse(o=>{const m=o as THREE.Mesh;if(m.isMesh)groundMeshes.push(m);});scene.add(root);trackName.textContent='TRACK: '+file.name;resetCar();setStatus('TRACK LOADED');}catch(e){showError('Track upload failed: '+String(e));}}
-async function uploadCar(file:File){try{const root=await parseLocalModel(file);if(car)scene.remove(car);car=new THREE.Group();carVisual=root;normaliseCar(root);car.add(root);scene.add(car);carName.textContent='CAR: '+file.name;resetCar();setStatus('CAR LOADED');}catch(e){showError('Car upload failed: '+String(e));}}
-uploadToggle.addEventListener('click',()=>{uploadPanel.classList.toggle('open');uploadToggle.setAttribute('aria-expanded',String(uploadPanel.classList.contains('open')));});
-trackInput.addEventListener('change',()=>{const f=trackInput.files?.[0];if(f)void uploadTrack(f);});
-carInput.addEventListener('change',()=>{const f=carInput.files?.[0];if(f)void uploadCar(f);});
 window.addEventListener('keydown', event => {
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
   keys.add(event.code);
@@ -255,7 +241,6 @@ const skipIntro = document.querySelector<HTMLButtonElement>('#skip-intro')!;
 const backHome = document.querySelector<HTMLButtonElement>('#back-home')!;
 const hud = document.querySelector<HTMLElement>('#hud')!;
 const help = document.querySelector<HTMLElement>('#help')!;
-const uploadButton = document.querySelector<HTMLButtonElement>('#upload-toggle')!;
 const loadingOverlay = document.querySelector<HTMLElement>('#loading')!;
 const panelModal = document.querySelector<HTMLElement>('#panel-modal')!;
 const panelTitle = document.querySelector<HTMLElement>('#panel-title')!;
@@ -296,8 +281,7 @@ async function enterCircuit() {
     canvas.classList.add('active');
     hud.style.display = 'flex';
     help.style.display = 'block';
-    uploadButton.style.display = 'block';
-    backHome.classList.add('visible');
+      backHome.classList.add('visible');
     return;
   }
   gameStarted = true;
@@ -306,7 +290,6 @@ async function enterCircuit() {
   canvas.classList.add('active');
   hud.style.display = 'flex';
   help.style.display = 'block';
-  uploadButton.style.display = 'block';
   backHome.classList.add('visible');
   loadingOverlay.classList.add('visible');
   await loadAssets();
@@ -320,6 +303,5 @@ backHome.addEventListener('click', () => {
   help.style.display = 'none';
   uploadButton.style.display = 'none';
   backHome.classList.remove('visible');
-  uploadPanel.classList.remove('open');
 });
 
