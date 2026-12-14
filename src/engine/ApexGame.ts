@@ -5,6 +5,7 @@ import {
   DirectionalLight,
   Fog,
   PerspectiveCamera,
+  PCFSoftShadowMap,
   Scene,
   SRGBColorSpace,
   WebGLRenderer,
@@ -57,7 +58,7 @@ export class ApexGame {
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = MAXIMUM_QUALITY.shadows;
-    this.renderer.shadowMap.type = 2;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.renderer.setPixelRatio(getEffectivePixelRatio(MAXIMUM_QUALITY));
     this.renderer.setClearColor(new Color('#080a0d'), 1);
     this.renderer.domElement.setAttribute('aria-label', 'Apex GP 3D simulation view');
