@@ -106,21 +106,26 @@ function addFallbackCar(parent: THREE.Group) {
 }
 
 function updateGround(dt: number) {
-  if (!car || groundMeshes.length === 0) return;
-  const origin = car.position.clone().add(new THREE.Vector3(0, 80, 0));
+  if (!car || groundMeshes.length === 0) {
+    grounded = false;
+    return;
+  }
+
+  // Cast from well above the car and accept the nearest surface below it.
+  // Some imported Blender meshes have flipped normals; requiring an upward
+  // normal incorrectly labelled the car airborne even when the ray hit ground.
+  const origin = car.position.clone().add(new THREE.Vector3(0, 500, 0));
   raycaster.set(origin, down);
-  raycaster.far = 250;
+  raycaster.far = 1200;
   const hits = raycaster.intersectObjects(groundMeshes, true);
-  // Use upward-facing triangles instead of depending on Blender material names.
-  const hit = hits.find(candidate => {
-    if (!candidate.face) return false;
-    const normalMatrix = new THREE.Matrix3().getNormalMatrix(candidate.object.matrixWorld);
-    const worldNormal = candidate.face.normal.clone().applyMatrix3(normalMatrix).normalize();
-    return worldNormal.dot(worldUp) > 0.55;
-  });
+  const hit = hits.find(candidate => candidate.point.y <= car!.position.y + 3);
+
   if (hit) {
-    const targetY = hit.point.y + 0.08;
-    car.position.y = THREE.MathUtils.damp(car.position.y, targetY, 18, dt);
+    const targetY = hit.point.y + 0.12;
+    const gap = car.position.y - targetY;
+    // Snap on initial contact / recovery; smooth only small suspension movement.
+    if (gap > 8 || gap < -2) car.position.y = targetY;
+    else car.position.y = THREE.MathUtils.damp(car.position.y, targetY, 24, dt);
     grounded = true;
   } else {
     grounded = false;
@@ -143,7 +148,7 @@ function updatePhysics(dt:number){
  car.position.x=s.x;car.position.z=s.z;car.rotation.y=s.yaw;heading=s.yaw;
  const b=CONFIG.safetyBounds;
  if(Math.abs(s.x)>b||Math.abs(s.z)>b){s.x=THREE.MathUtils.clamp(s.x,-b,b);s.z=THREE.MathUtils.clamp(s.z,-b,b);s.speed*=-.15;setStatus('WORLD LIMIT');}
- else setStatus(grounded?'READY':'AIRBORNE');
+ else setStatus('READY');
 }
 function updateCamera(dt: number) {
   if (!car) return;
@@ -160,6 +165,7 @@ function animate() {
   elapsed += dt;
   updatePhysics(dt);
   updateGround(dt);
+  if (car && !offTrack) setStatus(grounded ? 'ON TRACK' : 'AIRBORNE');
   updateCamera(dt);
   renderer.render(scene, camera);
   speedReadout.textContent = String(Math.round(Math.abs(physics.state.speed) * 3.6));
@@ -182,26 +188,24 @@ async function loadAssets() {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           for (const material of materials) {
             const standard = material as THREE.MeshStandardMaterial;
-            // Several Blender GLB materials omit baseColorFactor. glTF then defaults
-            // them to pure white, which made the asphalt, grass and concrete white.
-            const materialColours: Record<string, number> = {
-              asphalt: 0x343638,
-              concrete: 0x777b7d,
-              gravel: 0xa18f70,
-              grass_ground: 0x315b2b,
-              rubbered_line: 0x242628,
-              bark: 0x3d2a1b,
-              armco_steel: 0x777e83
-            };
-            // Blender often appends numeric suffixes (for example "asphalt.001").
-            // Strip those suffixes so the intended track palette is applied reliably.
-            const materialKey = material.name.toLowerCase().replace(/\\.\\d+$/, '').replace(/[\\s-]+/g, '_');
-            const colour = materialColours[materialKey];
-            if (colour !== undefined && 'color' in material) {
-              standard.color.setHex(colour);
-              standard.needsUpdate = true;
+            const key = `${mesh.name} ${material.name}`.toLowerCase().replace(/[._-]\\d+/g, '').replace(/[_-]+/g, ' ');
+            // Preserve authored image textures. For untextured GLB materials,
+            // recover useful track colours from either the mesh or material name.
+            if (!standard.map && 'color' in material) {
+              let fallback: number | undefined;
+              if (/asphalt|tarmac|road surface|track surface|racing line/.test(key)) fallback = 0x343638;
+              else if (/grass|turf|foliage|field|forest|terrain/.test(key)) fallback = 0x315b2b;
+              else if (/gravel|sand|runoff|dirt|earth/.test(key)) fallback = 0xa18f70;
+              else if (/concrete|pit lane|paddock|cement/.test(key)) fallback = 0x777b7d;
+              else if (/kerb|curb/.test(key)) fallback = 0xb9b9b9;
+              else if (/barrier|armco|guardrail|steel/.test(key)) fallback = 0x777e83;
+              else if (/bark|trunk|wood/.test(key)) fallback = 0x3d2a1b;
+              if (fallback !== undefined) standard.color.setHex(fallback);
             }
             if ('roughness' in material) standard.roughness = Math.max(0.65, standard.roughness);
+            // Double-sided raycasts let ground detection work with flipped Blender normals.
+            material.side = THREE.DoubleSide;
+            material.needsUpdate = true;
           }
         }
         // Include all track meshes; updateGround filters hits by upward-facing normals.
