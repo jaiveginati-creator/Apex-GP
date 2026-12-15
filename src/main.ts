@@ -85,9 +85,9 @@ function normaliseCar(root: THREE.Group) {
   const scaledBox = new THREE.Box3().setFromObject(root);
   // Put the bottom of the car at local y=0.
   root.position.y -= scaledBox.min.y;
-  // The imported RB22 GLB faces local -Z, while physics drives along +Z.
-  // Rotate the visual model 180 degrees so its nose matches the travel direction.
-  root.rotation.y = Math.PI;
+  // Keep the exported car model's authored forward axis (+Z) aligned with
+  // the physics and spawn-marker forward direction. Do not add a 180° flip.
+  root.rotation.y = 0;
   root.updateMatrixWorld(true);
 }
 
