@@ -35,7 +35,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.9;
+renderer.toneMappingExposure = 1.15;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9eb4c5);
@@ -43,8 +43,8 @@ scene.fog = new THREE.Fog(0x9eb4c5, 900, 6500);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 12000);
 camera.position.set(0, 7, -15);
 
-scene.add(new THREE.HemisphereLight(0xe6f2ff, 0x526044, 1.15));
-const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+scene.add(new THREE.HemisphereLight(0xe6f2ff, 0x526044, 2.0));
+const sun = new THREE.DirectionalLight(0xffffff, 3.0);
 sun.position.set(-400, 900, 300);
 sun.castShadow = false;
 scene.add(sun);
@@ -85,10 +85,9 @@ function normaliseCar(root: THREE.Group) {
   const scaledBox = new THREE.Box3().setFromObject(root);
   // Put the bottom of the car at local y=0.
   root.position.y -= scaledBox.min.y;
-  // The supplied car GLB is authored nose-first along local -Z, while the
-  // simulator, spawn marker and camera use local +Z as forward. Rotate only
-  // the visual model so throttle direction and the visible nose agree.
-  root.rotation.y = Math.PI;
+  // Keep the imported car aligned with the simulator's +Z forward axis.
+  // A 180-degree visual-only rotation made W drive opposite the visible nose.
+  root.rotation.y = 0;
   root.updateMatrixWorld(true);
 }
 
@@ -150,6 +149,7 @@ function addGrassDetail(mesh: THREE.Mesh) {
   blades.name = 'APEX_PROCEDURAL_GRASS';
   blades.frustumCulled = true;
   const up=new THREE.Vector3(0,1,0), p=new THREE.Vector3(), n=new THREE.Vector3();
+  const normalMatrix=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
   const q=new THREE.Quaternion(), twist=new THREE.Quaternion();
   const scale=new THREE.Vector3(), matrix=new THREE.Matrix4(), color=new THREE.Color();
   const normalAttr=geometry.getAttribute('normal');
@@ -171,7 +171,7 @@ function addGrassDetail(mesh: THREE.Mesh) {
     } else {
       ab.subVectors(b,a); ac.subVectors(c,a); n.crossVectors(ab,ac).normalize();
     }
-    n.transformDirection(mesh.matrixWorld);
+    n.applyMatrix3(normalMatrix).normalize();
     if(n.y<0.76) continue;
     p.applyMatrix4(mesh.matrixWorld).addScaledVector(n,0.025);
     q.setFromUnitVectors(up,n);
@@ -197,15 +197,22 @@ function addGrassDetail(mesh: THREE.Mesh) {
 }
 
 function isGrassSurface(mesh: THREE.Mesh, materials: THREE.Material[]) {
-  const names=(mesh.name+' '+materials.map(m=>m.name).join(' ')).toLowerCase();
-  if(/grass|turf|meadow|field|lawn|vegetation|landscape|terrain|verge|greenbelt/.test(names)) return true;
-  // Some exported track meshes have generic names; detect clearly green,
-  // untextured materials without scattering grass over textured road surfaces.
+  const names=(mesh.name+' '+materials.map(m=>m.name+' '+((m as THREE.MeshStandardMaterial).map?.name ?? '')).join(' ')).toLowerCase();
+  if(/grass|turf|meadow|field|lawn|vegetation|landscape|terrain|verge|greenbelt|groundcover/.test(names)) return true;
+  if(/road|asphalt|tarmac|track|kerb|curb|building|grandstand|pit.?lane|concrete|barrier|wall/.test(names)) return false;
+  // Sketchfab exports often give the grass/terrain mesh a generic object name.
+  // Detect broad, shallow terrain meshes even when their material is textured.
+  mesh.geometry.computeBoundingBox();
+  const bounds=mesh.geometry.boundingBox;
+  if(bounds) {
+    const size=bounds.getSize(new THREE.Vector3());
+    if(size.x>80 && size.z>80 && size.y<18) return true;
+  }
   return materials.some(m=>{
     const mat=m as THREE.MeshStandardMaterial;
-    if(mat.map || !mat.color) return false;
+    if(!mat.color) return false;
     const hsl={h:0,s:0,l:0}; mat.color.getHSL(hsl);
-    return hsl.h>.19 && hsl.h<.43 && hsl.s>.22 && hsl.l>.12 && hsl.l<.62;
+    return hsl.h>.19 && hsl.h<.43 && hsl.s>.16 && hsl.l>.08 && hsl.l<.72;
   });
 }
 
@@ -356,9 +363,6 @@ async function loadAssets() {
               else if (/kerb|curb/.test(key)) fallback = 0xb9b9b9;
               else if (/barrier|armco|guardrail|steel/.test(key)) fallback = 0x777e83;
               else if (/bark|trunk|wood/.test(key)) fallback = 0x3d2a1b;
-              // Generic white, untextured GLB materials otherwise render as
-              // featureless white under bright outdoor lighting.
-              else if (standard.color.r > 0.92 && standard.color.g > 0.92 && standard.color.b > 0.92) fallback = 0x777b7d;
               if (fallback !== undefined) standard.color.setHex(fallback);
             }
             if ('roughness' in material) standard.roughness = Math.max(0.65, standard.roughness);
