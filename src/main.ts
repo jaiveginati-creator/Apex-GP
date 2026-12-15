@@ -347,7 +347,7 @@ async function loadAssets() {
         if (mesh.material) {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           const grassKey = `${mesh.name} ${materials.map(material => material.name).join(' ')}`.toLowerCase();
-          if (isGrassSurface(mesh, materials)) addGrassDetail(mesh);
+          // Procedural grass blades disabled; retain the track model's original ground materials.
           addBarrierCollider(mesh);
           for (const material of materials) {
             const standard = material as THREE.MeshStandardMaterial;
@@ -386,7 +386,7 @@ async function loadAssets() {
       const markerRotation = new THREE.Quaternion();
       spawnMarker.getWorldPosition(markerPosition);
       spawnMarker.getWorldQuaternion(markerRotation);
-      const markerForward = new THREE.Vector3(0, 0, 1).applyQuaternion(markerRotation).normalize();
+      const markerForward = new THREE.Vector3(0, 0, -1).applyQuaternion(markerRotation).normalize();
       CONFIG.spawn.copy(markerPosition);
       CONFIG.spawnHeading = Math.atan2(markerForward.x, markerForward.z);
       console.info('[APEX GP] Spawn marker found:', CONFIG.spawn.toArray(), 'heading:', CONFIG.spawnHeading);
