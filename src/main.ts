@@ -84,9 +84,9 @@ function normaliseCar(root: THREE.Group) {
   const scaledBox = new THREE.Box3().setFromObject(root);
   // Put the bottom of the car at local y=0.
   root.position.y -= scaledBox.min.y;
-  // Preserve the GLB's authored forward axis. The forced 180-degree turn
-  // made this car model face opposite the physics forward direction.
-  root.rotation.y = 0;
+  // The imported RB22 GLB faces local -Z, while the driving model uses +Z.
+  // Rotate only the visual model so throttle direction and visible nose agree.
+  root.rotation.y = Math.PI;
   root.updateMatrixWorld(true);
 }
 
