@@ -173,7 +173,21 @@ async function loadAssets() {
         if (mesh.material) {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           for (const material of materials) {
-            if ('roughness' in material) (material as THREE.MeshStandardMaterial).roughness = Math.max(0.65, (material as THREE.MeshStandardMaterial).roughness);
+            const standard = material as THREE.MeshStandardMaterial;
+            // Several Blender GLB materials omit baseColorFactor. glTF then defaults
+            // them to pure white, which made the asphalt, grass and concrete white.
+            const materialColours: Record<string, number> = {
+              asphalt: 0x343638,
+              concrete: 0x777b7d,
+              gravel: 0xa18f70,
+              grass_ground: 0x315b2b,
+              rubbered_line: 0x242628,
+              bark: 0x3d2a1b,
+              armco_steel: 0x777e83
+            };
+            const colour = materialColours[material.name.toLowerCase()];
+            if (colour !== undefined && 'color' in material) standard.color.setHex(colour);
+            if ('roughness' in material) standard.roughness = Math.max(0.65, standard.roughness);
           }
         }
         groundMeshes.push(mesh);
