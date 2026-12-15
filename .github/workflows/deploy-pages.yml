@@ -2,7 +2,7 @@ name: Deploy Apex GP to GitHub Pages
 
 on:
   push:
-    branches: [main, ui/team-pineapple-intro-home]
+    branches: [main, ui/team-pineapple-intro-home, fix/full-driving-track-repair-2026-12-15]
   workflow_dispatch:
 
 permissions:
@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Setup Node
         uses: actions/setup-node@v4
         with:

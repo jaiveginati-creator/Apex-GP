@@ -30,8 +30,8 @@ const speedReadout = document.querySelector<HTMLElement>('#speed')!;
 const gearReadout = document.querySelector<HTMLElement>('#gear')!;
 const statusReadout = document.querySelector<HTMLElement>('#status')!;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -65,6 +65,7 @@ let heading = CONFIG.spawnHeading;
 let grounded = false;
 let offTrack = false;
 let elapsed = 0;
+let groundCheckFrame = 0;
 
 const cameraTarget = new THREE.Vector3();
 const desiredCamera = new THREE.Vector3();
@@ -85,8 +86,8 @@ function normaliseCar(root: THREE.Group) {
   const scaledBox = new THREE.Box3().setFromObject(root);
   // Put the bottom of the car at local y=0.
   root.position.y -= scaledBox.min.y;
-  // Keep the exported car model's authored forward axis (+Z) aligned with
-  // the physics and spawn-marker forward direction. Do not add a 180° flip.
+  // Keep the imported car aligned with the simulator's +Z forward axis.
+  // A 180-degree visual-only rotation made W drive opposite the visible nose.
   root.rotation.y = 0;
   root.updateMatrixWorld(true);
 }
@@ -144,11 +145,12 @@ function addGrassDetail(mesh: THREE.Mesh) {
   const bladeMaterial = new THREE.MeshStandardMaterial({
     color:0xffffff, roughness:1, side:THREE.DoubleSide, vertexColors:true
   });
-  const density = Math.min(9000, Math.max(900, Math.floor(totalArea*1.15)));
+  const density = Math.min(30000, Math.max(4000, Math.floor(totalArea*3.5)));
   const blades = new THREE.InstancedMesh(bladeGeometry,bladeMaterial,density);
   blades.name = 'APEX_PROCEDURAL_GRASS';
   blades.frustumCulled = true;
   const up=new THREE.Vector3(0,1,0), p=new THREE.Vector3(), n=new THREE.Vector3();
+  const normalMatrix=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
   const q=new THREE.Quaternion(), twist=new THREE.Quaternion();
   const scale=new THREE.Vector3(), matrix=new THREE.Matrix4(), color=new THREE.Color();
   const normalAttr=geometry.getAttribute('normal');
@@ -170,7 +172,7 @@ function addGrassDetail(mesh: THREE.Mesh) {
     } else {
       ab.subVectors(b,a); ac.subVectors(c,a); n.crossVectors(ab,ac).normalize();
     }
-    n.transformDirection(mesh.matrixWorld);
+    n.applyMatrix3(normalMatrix).normalize();
     if(n.y<0.76) continue;
     p.applyMatrix4(mesh.matrixWorld).addScaledVector(n,0.025);
     q.setFromUnitVectors(up,n);
@@ -196,26 +198,40 @@ function addGrassDetail(mesh: THREE.Mesh) {
 }
 
 function isGrassSurface(mesh: THREE.Mesh, materials: THREE.Material[]) {
-  const names=(mesh.name+' '+materials.map(m=>m.name).join(' ')).toLowerCase();
-  if(/grass|turf|meadow|field|lawn|vegetation/.test(names)) return true;
-  // Some exported track meshes have generic names; detect clearly green,
-  // untextured materials without scattering grass over textured road surfaces.
+  const names=(mesh.name+' '+materials.map(m=>m.name+' '+((m as THREE.MeshStandardMaterial).map?.name ?? '')).join(' ')).toLowerCase();
+  if(/grass|turf|meadow|field|lawn|vegetation|landscape|terrain|verge|greenbelt|groundcover/.test(names)) return true;
+  if(/road|asphalt|tarmac|track|kerb|curb|building|grandstand|pit.?lane|concrete|barrier|wall/.test(names)) return false;
+  // Sketchfab exports often give the grass/terrain mesh a generic object name.
+  // Detect broad, shallow terrain meshes even when their material is textured.
+  mesh.geometry.computeBoundingBox();
+  const bounds=mesh.geometry.boundingBox;
+  if(bounds) {
+    const size=bounds.getSize(new THREE.Vector3());
+    if(size.x>80 && size.z>80 && size.y<18) return true;
+  }
   return materials.some(m=>{
     const mat=m as THREE.MeshStandardMaterial;
-    if(mat.map || !mat.color) return false;
+    if(!mat.color) return false;
     const hsl={h:0,s:0,l:0}; mat.color.getHSL(hsl);
-    return hsl.h>.19 && hsl.h<.43 && hsl.s>.22 && hsl.l>.12 && hsl.l<.62;
+    return hsl.h>.19 && hsl.h<.43 && hsl.s>.16 && hsl.l>.08 && hsl.l<.72;
   });
 }
 
 function addBarrierCollider(mesh: THREE.Mesh) {
   const label=(mesh.name+' '+(Array.isArray(mesh.material)?mesh.material:[mesh.material]).map(m=>m.name).join(' ')).toLowerCase();
-  if(!/barrier|armco|guard.?rail|fence|wall|tyre.?barrier|tire.?barrier/.test(label)) return;
   mesh.geometry.computeBoundingBox();
   if(!mesh.geometry.boundingBox) return;
   const bounds=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
   const size=bounds.getSize(new THREE.Vector3());
   if(size.x>180 || size.z>180 || size.y>35 || (size.x<.08 && size.z<.08)) return;
+
+  const namedObstacle=/barrier|armco|guard.?rail|fence|wall|tyre.?barrier|tire.?barrier|obstacle|curb|kerb/.test(label);
+  // Exported GLBs often contain unnamed guardrails and trackside objects.
+  // Include compact, upright meshes as collision proxies while excluding
+  // broad, nearly-flat road/terrain surfaces.
+  const uprightObstacle=size.y>.3 && size.y<18 &&
+    Math.min(size.x,size.z)<2.8 && Math.max(size.x,size.z)<180;
+  if(!namedObstacle && !uprightObstacle) return;
   barrierColliders.push(bounds);
 }
 
@@ -241,6 +257,8 @@ function resolveTrackCollisions(state: {x:number;z:number;speed:number;lateralSp
   }
 }
 function updateGround(dt: number) {
+  // Ground raycasts are expensive on this detailed circuit; update at 1/4 render rate.
+  if (++groundCheckFrame % 4 !== 0) return;
   if (!car || groundMeshes.length === 0) {
     grounded = false;
     return;
@@ -252,8 +270,17 @@ function updateGround(dt: number) {
   const origin = car.position.clone().add(new THREE.Vector3(0, 500, 0));
   raycaster.set(origin, down);
   raycaster.far = 1200;
-  const hits = raycaster.intersectObjects(groundMeshes, true);
-  const hit = hits.find(candidate => candidate.point.y <= car!.position.y + 3);
+  const hits = raycaster.intersectObjects(groundMeshes, false);
+  const normalMatrix = new THREE.Matrix3();
+  const hit = hits.find(candidate => {
+    if (candidate.point.y > car!.position.y + 3) return false;
+    // Ignore walls, fences and vertical scenery. Absolute Y accepts imported
+    // surfaces whose Blender normals were flipped without treating walls as ground.
+    if (!candidate.face) return false;
+    normalMatrix.getNormalMatrix(candidate.object.matrixWorld);
+    const normal = candidate.face.normal.clone().applyMatrix3(normalMatrix).normalize();
+    return Math.abs(normal.y) > 0.58;
+  });
 
   if (hit) {
     const targetY = hit.point.y + 0.12;
@@ -278,7 +305,7 @@ function resetCar() {
 
 function updatePhysics(dt:number){
  if(!car)return;
- const input={throttle:Number(keys.has('KeyW')||keys.has('ArrowUp')),brake:Number(keys.has('KeyS')||keys.has('ArrowDown')),steer:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),handbrake:keys.has('Space')};
+ const input={throttle:Number(keys.has('KeyW')||keys.has('ArrowUp')),brake:Number(keys.has('KeyS')||keys.has('ArrowDown')),steer:Number(keys.has('KeyA')||keys.has('ArrowLeft'))-Number(keys.has('KeyD')||keys.has('ArrowRight')),handbrake:keys.has('Space')};
  physics.step(input,dt);const s=physics.state;
  resolveTrackCollisions(s);
  car.position.x=s.x;car.position.z=s.z;car.rotation.y=s.yaw;heading=s.yaw;
@@ -323,7 +350,7 @@ async function loadAssets() {
         if (mesh.material) {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           const grassKey = `${mesh.name} ${materials.map(material => material.name).join(' ')}`.toLowerCase();
-          if (isGrassSurface(mesh, materials)) addGrassDetail(mesh);
+          // Procedural grass blades disabled; retain the track model's original ground materials.
           addBarrierCollider(mesh);
           for (const material of materials) {
             const standard = material as THREE.MeshStandardMaterial;
@@ -333,7 +360,7 @@ async function loadAssets() {
             if (!standard.map && 'color' in material) {
               let fallback: number | undefined;
               if (/asphalt|tarmac|road surface|track surface|racing line/.test(key)) fallback = 0x343638;
-              else if (/grass|turf|foliage|field|forest|terrain/.test(key)) fallback = 0x315b2b;
+              else if (/grass|turf|foliage|field|forest|terrain|landscape|verge|greenbelt/.test(key)) fallback = 0x315b2b;
               else if (/gravel|sand|runoff|dirt|earth/.test(key)) fallback = 0xa18f70;
               else if (/concrete|pit lane|paddock|cement/.test(key)) fallback = 0x777b7d;
               else if (/kerb|curb/.test(key)) fallback = 0xb9b9b9;
@@ -362,7 +389,7 @@ async function loadAssets() {
       const markerRotation = new THREE.Quaternion();
       spawnMarker.getWorldPosition(markerPosition);
       spawnMarker.getWorldQuaternion(markerRotation);
-      const markerForward = new THREE.Vector3(0, 0, 1).applyQuaternion(markerRotation).normalize();
+      const markerForward = new THREE.Vector3(0, 0, -1).applyQuaternion(markerRotation).normalize();
       CONFIG.spawn.copy(markerPosition);
       CONFIG.spawnHeading = Math.atan2(markerForward.x, markerForward.z);
       console.info('[APEX GP] Spawn marker found:', CONFIG.spawn.toArray(), 'heading:', CONFIG.spawnHeading);
@@ -418,7 +445,7 @@ window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 });
 
 
