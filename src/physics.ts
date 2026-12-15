@@ -44,7 +44,10 @@ export class VehiclePhysics {
   const yawAcc=(this.lf*fyF*Math.cos(this.steerAngle)-this.lr*fyR)/this.iz;
   s.speed=clamp(vx+ax*dt,-12,100);s.lateralSpeed=clamp(vy+ay*dt,-35,35);s.yawRate=clamp(s.yawRate+yawAcc*dt,-3.5,3.5);
   if(Math.abs(s.speed)<.08&&!input.throttle){s.speed=0;s.lateralSpeed*=.85;s.yawRate*=.8;}
+  // Three.js vehicle forward is local +Z: yaw=0 must travel along world +Z.
+  // Keep the physics transform aligned with the camera and spawn-marker convention.
   s.yaw+=s.yawRate*dt;const c=Math.cos(s.yaw),sn=Math.sin(s.yaw);
-  s.x+=(s.speed*c-s.lateralSpeed*sn)*dt;s.z+=(s.speed*sn+s.lateralSpeed*c)*dt;
+  s.x+=(s.speed*sn+s.lateralSpeed*c)*dt;
+  s.z+=(s.speed*c-s.lateralSpeed*sn)*dt;
  }
 }
