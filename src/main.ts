@@ -30,8 +30,8 @@ const speedReadout = document.querySelector<HTMLElement>('#speed')!;
 const gearReadout = document.querySelector<HTMLElement>('#gear')!;
 const statusReadout = document.querySelector<HTMLElement>('#status')!;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -65,6 +65,7 @@ let heading = CONFIG.spawnHeading;
 let grounded = false;
 let offTrack = false;
 let elapsed = 0;
+let groundCheckFrame = 0;
 
 const cameraTarget = new THREE.Vector3();
 const desiredCamera = new THREE.Vector3();
@@ -256,6 +257,8 @@ function resolveTrackCollisions(state: {x:number;z:number;speed:number;lateralSp
   }
 }
 function updateGround(dt: number) {
+  // Ground raycasts are expensive on this detailed circuit; update at 1/4 render rate.
+  if (++groundCheckFrame % 4 !== 0) return;
   if (!car || groundMeshes.length === 0) {
     grounded = false;
     return;
@@ -267,7 +270,7 @@ function updateGround(dt: number) {
   const origin = car.position.clone().add(new THREE.Vector3(0, 500, 0));
   raycaster.set(origin, down);
   raycaster.far = 1200;
-  const hits = raycaster.intersectObjects(groundMeshes, true);
+  const hits = raycaster.intersectObjects(groundMeshes, false);
   const normalMatrix = new THREE.Matrix3();
   const hit = hits.find(candidate => {
     if (candidate.point.y > car!.position.y + 3) return false;
@@ -302,7 +305,7 @@ function resetCar() {
 
 function updatePhysics(dt:number){
  if(!car)return;
- const input={throttle:Number(keys.has('KeyW')||keys.has('ArrowUp')),brake:Number(keys.has('KeyS')||keys.has('ArrowDown')),steer:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),handbrake:keys.has('Space')};
+ const input={throttle:Number(keys.has('KeyW')||keys.has('ArrowUp')),brake:Number(keys.has('KeyS')||keys.has('ArrowDown')),steer:Number(keys.has('KeyA')||keys.has('ArrowLeft'))-Number(keys.has('KeyD')||keys.has('ArrowRight')),handbrake:keys.has('Space')};
  physics.step(input,dt);const s=physics.state;
  resolveTrackCollisions(s);
  car.position.x=s.x;car.position.z=s.z;car.rotation.y=s.yaw;heading=s.yaw;
@@ -442,7 +445,7 @@ window.addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 });
 
 
