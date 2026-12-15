@@ -185,12 +185,26 @@ async function loadAssets() {
               bark: 0x3d2a1b,
               armco_steel: 0x777e83
             };
-            const colour = materialColours[material.name.toLowerCase()];
-            if (colour !== undefined && 'color' in material) standard.color.setHex(colour);
+            // Blender often appends numeric suffixes (for example "asphalt.001").
+            // Strip those suffixes so the intended track palette is applied reliably.
+            const materialKey = material.name.toLowerCase().replace(/\\.\\d+$/, '').replace(/[\\s-]+/g, '_');
+            const colour = materialColours[materialKey];
+            if (colour !== undefined && 'color' in material) {
+              standard.color.setHex(colour);
+              standard.needsUpdate = true;
+            }
             if ('roughness' in material) standard.roughness = Math.max(0.65, standard.roughness);
           }
         }
-        groundMeshes.push(mesh);
+        // Only use actual driveable ground materials for the suspension raycast.
+        // Raycasting against every scene mesh made the car ride over roofs, barriers
+        // and grandstands whenever they happened to be below the chassis.
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        const driveable = mats.some(material => {
+          const key = material.name.toLowerCase().replace(/\\.\\d+$/, '').replace(/[\\s-]+/g, '_');
+          return ['asphalt', 'grass_ground', 'gravel', 'rubbered_line', 'runoff', 'track_surface'].includes(key);
+        });
+        if (driveable) groundMeshes.push(mesh);
       }
     });
     const bounds = new THREE.Box3().setFromObject(track);
