@@ -84,9 +84,9 @@ function normaliseCar(root: THREE.Group) {
   const scaledBox = new THREE.Box3().setFromObject(root);
   // Put the bottom of the car at local y=0.
   root.position.y -= scaledBox.min.y;
-  // Keep the GLB's authored forward axis aligned with the physics +Z axis.
-  // A 180-degree visual rotation made the car appear to drive in reverse.
-  root.rotation.y = 0;
+  // The imported RB22 GLB faces local -Z, while physics drives along +Z.
+  // Rotate the visual model 180 degrees so its nose matches the travel direction.
+  root.rotation.y = Math.PI;
   root.updateMatrixWorld(true);
 }
 
