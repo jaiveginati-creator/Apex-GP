@@ -2,7 +2,7 @@ name: Deploy Apex GP to GitHub Pages
 
 on:
   push:
-    branches: [main, ui/team-pineapple-intro-home]
+    branches: [main, ui/team-pineapple-intro-home, fix/full-driving-track-repair-2026-12-15]
   workflow_dispatch:
 
 permissions:
