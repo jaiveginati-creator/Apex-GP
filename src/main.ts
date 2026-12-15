@@ -60,6 +60,7 @@ let track: THREE.Group | null = null;
 let car: THREE.Group | null = null;
 let carVisual: THREE.Object3D | null = null;
 let groundMeshes: THREE.Mesh[] = [];
+const barrierColliders: THREE.Box3[] = [];
 let heading = CONFIG.spawnHeading;
 let grounded = false;
 let offTrack = false;
@@ -106,59 +107,139 @@ function addFallbackCar(parent: THREE.Group) {
 }
 
 function addGrassDetail(mesh: THREE.Mesh) {
-  // Add lightweight instanced blades only to meshes identified as grass.
-  // Sampling the existing terrain vertices keeps the detail attached to the GLB.
   const geometry = mesh.geometry;
   const position = geometry.getAttribute('position');
-  const normal = geometry.getAttribute('normal');
-  if (!position || !normal || position.count < 3) return;
+  if (!position || position.count < 3) return;
+  const index = geometry.getIndex();
+  const triangleCount = Math.floor((index ? index.count : position.count) / 3);
+  if (!triangleCount) return;
 
-  const maxBlades = 1800;
-  const stride = Math.max(1, Math.floor(position.count / maxBlades));
+  // Build an area-weighted triangle sampler. This distributes blades over the
+  // actual surface instead of clustering them at existing vertices.
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3(), normal = new THREE.Vector3();
+  const triangles: Array<{ ia:number; ib:number; ic:number; cumulative:number }> = [];
+  let totalArea = 0;
+  for (let t=0; t<triangleCount; t++) {
+    const ia=index ? index.getX(t*3) : t*3;
+    const ib=index ? index.getX(t*3+1) : t*3+1;
+    const ic=index ? index.getX(t*3+2) : t*3+2;
+    a.fromBufferAttribute(position,ia); b.fromBufferAttribute(position,ib); c.fromBufferAttribute(position,ic);
+    ab.subVectors(b,a); ac.subVectors(c,a);
+    const area=ab.cross(ac).length()*.5;
+    if (area < .015) continue;
+    totalArea += area;
+    triangles.push({ia,ib,ic,cumulative:totalArea});
+  }
+  if (!triangles.length || totalArea < 2) return;
+
+  const bladeVertices = new Float32Array([
+    0,0,0,  -0.035,0.18,0.012,  0.008,0.52,0,
+    0,0,0,   0.008,0.52,0,      0.035,0.16,-0.01,
+    0,0,0,   0.035,0.16,-0.01,  0.018,0.34,0.025
+  ]);
   const bladeGeometry = new THREE.BufferGeometry();
-  bladeGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
-    -0.045, 0, 0, 0.045, 0, 0, 0, 0.42, 0,
-    0.045, 0, 0, 0.045, 0, 0.018, 0, 0.42, 0
-  ], 3));
+  bladeGeometry.setAttribute('position',new THREE.BufferAttribute(bladeVertices,3));
   bladeGeometry.computeVertexNormals();
   const bladeMaterial = new THREE.MeshStandardMaterial({
-    color: 0x6f9d42, roughness: 1, side: THREE.DoubleSide
+    color:0xffffff, roughness:1, side:THREE.DoubleSide, vertexColors:true
   });
-  const capacity = Math.min(maxBlades, Math.ceil(position.count / stride));
-  const blades = new THREE.InstancedMesh(bladeGeometry, bladeMaterial, capacity);
+  const density = Math.min(9000, Math.max(900, Math.floor(totalArea*1.15)));
+  const blades = new THREE.InstancedMesh(bladeGeometry,bladeMaterial,density);
+  blades.name = 'APEX_PROCEDURAL_GRASS';
   blades.frustumCulled = true;
-  const p = new THREE.Vector3();
-  const n = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
-  const quat = new THREE.Quaternion();
-  const spin = new THREE.Quaternion();
-  const scale = new THREE.Vector3();
-  const matrix = new THREE.Matrix4();
-  const color = new THREE.Color();
-  let count = 0;
-
-  for (let i = 0; i < position.count && count < capacity; i += stride) {
-    p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-    n.fromBufferAttribute(normal, i).transformDirection(mesh.matrixWorld);
-    if (n.y < 0.72) continue;
-    // Avoid putting grass far below the driving surface or on vertical scenery.
-    p.y += 0.025;
-    quat.setFromUnitVectors(up, n);
-    spin.setFromAxisAngle(up, Math.random() * Math.PI * 2);
-    quat.multiply(spin);
-    const h = 0.55 + Math.random() * 1.15;
-    scale.setScalar(0.55 + Math.random() * 0.8);
-    scale.y *= h;
-    matrix.compose(p, quat, scale);
-    blades.setMatrixAt(count, matrix);
-    color.setHSL(0.22 + Math.random() * 0.055, 0.42 + Math.random() * 0.22, 0.28 + Math.random() * 0.2);
-    blades.setColorAt(count, color);
-    count++;
+  const up=new THREE.Vector3(0,1,0), p=new THREE.Vector3(), n=new THREE.Vector3();
+  const q=new THREE.Quaternion(), twist=new THREE.Quaternion();
+  const scale=new THREE.Vector3(), matrix=new THREE.Matrix4(), color=new THREE.Color();
+  const normalAttr=geometry.getAttribute('normal');
+  let placed=0, attempts=0;
+  while(placed<density && attempts<density*5) {
+    attempts++;
+    const pick=Math.random()*totalArea;
+    let lo=0,hi=triangles.length-1;
+    while(lo<hi){const mid=(lo+hi)>>1;if(triangles[mid].cumulative<pick)lo=mid+1;else hi=mid;}
+    const tri=triangles[lo];
+    const r1=Math.sqrt(Math.random()),r2=Math.random();
+    const wa=1-r1,wb=r1*(1-r2),wc=r1*r2;
+    a.fromBufferAttribute(position,tri.ia); b.fromBufferAttribute(position,tri.ib); c.fromBufferAttribute(position,tri.ic);
+    p.copy(a).multiplyScalar(wa).addScaledVector(b,wb).addScaledVector(c,wc);
+    if(normalAttr) {
+      n.fromBufferAttribute(normalAttr,tri.ia).multiplyScalar(wa)
+        .addScaledVector(b.fromBufferAttribute(normalAttr,tri.ib),wb)
+        .addScaledVector(c.fromBufferAttribute(normalAttr,tri.ic),wc).normalize();
+    } else {
+      ab.subVectors(b,a); ac.subVectors(c,a); n.crossVectors(ab,ac).normalize();
+    }
+    n.transformDirection(mesh.matrixWorld);
+    if(n.y<0.76) continue;
+    p.applyMatrix4(mesh.matrixWorld).addScaledVector(n,0.025);
+    q.setFromUnitVectors(up,n);
+    twist.setFromAxisAngle(up,Math.random()*Math.PI*2);
+    q.multiply(twist);
+    const height=.62+Math.random()*.9;
+    const width=.65+Math.random()*.9;
+    scale.set(width,height,width);
+    matrix.compose(p,q,scale);
+    blades.setMatrixAt(placed,matrix);
+    const hue=.205+Math.random()*.075;
+    const sat=.42+Math.random()*.35;
+    const light=.19+Math.random()*.22;
+    color.setHSL(hue,sat,light);
+    if(Math.random()<.12) color.offsetHSL(-.025,.05,-.035);
+    blades.setColorAt(placed,color);
+    placed++;
   }
-  blades.count = count;
-  if (count) scene.add(blades);
+  blades.count=placed;
+  blades.instanceMatrix.needsUpdate=true;
+  if(blades.instanceColor) blades.instanceColor.needsUpdate=true;
+  if(placed) scene.add(blades);
 }
 
+function isGrassSurface(mesh: THREE.Mesh, materials: THREE.Material[]) {
+  const names=(mesh.name+' '+materials.map(m=>m.name).join(' ')).toLowerCase();
+  if(/grass|turf|meadow|field|lawn|vegetation/.test(names)) return true;
+  // Some exported track meshes have generic names; detect clearly green,
+  // untextured materials without scattering grass over textured road surfaces.
+  return materials.some(m=>{
+    const mat=m as THREE.MeshStandardMaterial;
+    if(mat.map || !mat.color) return false;
+    const hsl={h:0,s:0,l:0}; mat.color.getHSL(hsl);
+    return hsl.h>.19 && hsl.h<.43 && hsl.s>.22 && hsl.l>.12 && hsl.l<.62;
+  });
+}
+
+function addBarrierCollider(mesh: THREE.Mesh) {
+  const label=(mesh.name+' '+(Array.isArray(mesh.material)?mesh.material:[mesh.material]).map(m=>m.name).join(' ')).toLowerCase();
+  if(!/barrier|armco|guard.?rail|fence|wall|tyre.?barrier|tire.?barrier/.test(label)) return;
+  mesh.geometry.computeBoundingBox();
+  if(!mesh.geometry.boundingBox) return;
+  const bounds=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+  const size=bounds.getSize(new THREE.Vector3());
+  if(size.x>180 || size.z>180 || size.y>35 || (size.x<.08 && size.z<.08)) return;
+  barrierColliders.push(bounds);
+}
+
+function resolveTrackCollisions(state: {x:number;z:number;speed:number;lateralSpeed:number;yawRate:number}) {
+  const radius=1.45;
+  for(const bounds of barrierColliders) {
+    if(car && (car.position.y+1.2<bounds.min.y || car.position.y-0.5>bounds.max.y)) continue;
+    const minX=bounds.min.x-radius, maxX=bounds.max.x+radius;
+    const minZ=bounds.min.z-radius, maxZ=bounds.max.z+radius;
+    if(state.x<minX || state.x>maxX || state.z<minZ || state.z>maxZ) continue;
+    const distances=[
+      {d:Math.abs(state.x-minX),axis:'x',v:minX-.03},
+      {d:Math.abs(maxX-state.x),axis:'x',v:maxX+.03},
+      {d:Math.abs(state.z-minZ),axis:'z',v:minZ-.03},
+      {d:Math.abs(maxZ-state.z),axis:'z',v:maxZ+.03}
+    ].sort((u,v)=>u.d-v.d);
+    const edge=distances[0];
+    if(edge.axis==='x') state.x=edge.v; else state.z=edge.v;
+    state.speed*=-.16;
+    state.lateralSpeed*=.18;
+    state.yawRate*=.25;
+    setStatus('BARRIER CONTACT');
+  }
+}
 function updateGround(dt: number) {
   if (!car || groundMeshes.length === 0) {
     grounded = false;
@@ -199,6 +280,7 @@ function updatePhysics(dt:number){
  if(!car)return;
  const input={throttle:Number(keys.has('KeyW')||keys.has('ArrowUp')),brake:Number(keys.has('KeyS')||keys.has('ArrowDown')),steer:Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft')),handbrake:keys.has('Space')};
  physics.step(input,dt);const s=physics.state;
+ resolveTrackCollisions(s);
  car.position.x=s.x;car.position.z=s.z;car.rotation.y=s.yaw;heading=s.yaw;
  const b=CONFIG.safetyBounds;
  if(Math.abs(s.x)>b||Math.abs(s.z)>b){s.x=THREE.MathUtils.clamp(s.x,-b,b);s.z=THREE.MathUtils.clamp(s.z,-b,b);s.speed*=-.15;setStatus('WORLD LIMIT');}
@@ -241,7 +323,8 @@ async function loadAssets() {
         if (mesh.material) {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
           const grassKey = `${mesh.name} ${materials.map(material => material.name).join(' ')}`.toLowerCase();
-          if (/grass|turf|meadow|field|lawn/.test(grassKey)) addGrassDetail(mesh);
+          if (isGrassSurface(mesh, materials)) addGrassDetail(mesh);
+          addBarrierCollider(mesh);
           for (const material of materials) {
             const standard = material as THREE.MeshStandardMaterial;
             const key = `${mesh.name} ${material.name}`.toLowerCase().replace(/[._-]\\d+/g, '').replace(/[_-]+/g, ' ');
@@ -264,7 +347,8 @@ async function loadAssets() {
             material.needsUpdate = true;
           }
         }
-        // Include all track meshes; updateGround filters hits by upward-facing normals.
+        // All track meshes remain available to ground raycasts; barrier meshes also
+        // receive dedicated collision proxies above.
         groundMeshes.push(mesh);
       }
     });
