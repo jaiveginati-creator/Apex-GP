@@ -84,9 +84,9 @@ function normaliseCar(root: THREE.Group) {
   const scaledBox = new THREE.Box3().setFromObject(root);
   // Put the bottom of the car at local y=0.
   root.position.y -= scaledBox.min.y;
-  // The imported RB22 GLB faces local -Z, while the driving model uses +Z.
-  // Rotate only the visual model so throttle direction and visible nose agree.
-  root.rotation.y = Math.PI;
+  // Keep the GLB's authored forward axis aligned with the physics +Z axis.
+  // A 180-degree visual rotation made the car appear to drive in reverse.
+  root.rotation.y = 0;
   root.updateMatrixWorld(true);
 }
 
@@ -103,6 +103,60 @@ function addFallbackCar(parent: THREE.Group) {
     wheel.position.set(x, 0.38, z);
     parent.add(wheel);
   }
+}
+
+function addGrassDetail(mesh: THREE.Mesh) {
+  // Add lightweight instanced blades only to meshes identified as grass.
+  // Sampling the existing terrain vertices keeps the detail attached to the GLB.
+  const geometry = mesh.geometry;
+  const position = geometry.getAttribute('position');
+  const normal = geometry.getAttribute('normal');
+  if (!position || !normal || position.count < 3) return;
+
+  const maxBlades = 1800;
+  const stride = Math.max(1, Math.floor(position.count / maxBlades));
+  const bladeGeometry = new THREE.BufferGeometry();
+  bladeGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -0.045, 0, 0, 0.045, 0, 0, 0, 0.42, 0,
+    0.045, 0, 0, 0.045, 0, 0.018, 0, 0.42, 0
+  ], 3));
+  bladeGeometry.computeVertexNormals();
+  const bladeMaterial = new THREE.MeshStandardMaterial({
+    color: 0x6f9d42, roughness: 1, side: THREE.DoubleSide
+  });
+  const capacity = Math.min(maxBlades, Math.ceil(position.count / stride));
+  const blades = new THREE.InstancedMesh(bladeGeometry, bladeMaterial, capacity);
+  blades.frustumCulled = true;
+  const p = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const quat = new THREE.Quaternion();
+  const spin = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  const color = new THREE.Color();
+  let count = 0;
+
+  for (let i = 0; i < position.count && count < capacity; i += stride) {
+    p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+    n.fromBufferAttribute(normal, i).transformDirection(mesh.matrixWorld);
+    if (n.y < 0.72) continue;
+    // Avoid putting grass far below the driving surface or on vertical scenery.
+    p.y += 0.025;
+    quat.setFromUnitVectors(up, n);
+    spin.setFromAxisAngle(up, Math.random() * Math.PI * 2);
+    quat.multiply(spin);
+    const h = 0.55 + Math.random() * 1.15;
+    scale.setScalar(0.55 + Math.random() * 0.8);
+    scale.y *= h;
+    matrix.compose(p, quat, scale);
+    blades.setMatrixAt(count, matrix);
+    color.setHSL(0.22 + Math.random() * 0.055, 0.42 + Math.random() * 0.22, 0.28 + Math.random() * 0.2);
+    blades.setColorAt(count, color);
+    count++;
+  }
+  blades.count = count;
+  if (count) scene.add(blades);
 }
 
 function updateGround(dt: number) {
@@ -186,6 +240,8 @@ async function loadAssets() {
         mesh.receiveShadow = true;
         if (mesh.material) {
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+          const grassKey = `${mesh.name} ${materials.map(material => material.name).join(' ')}`.toLowerCase();
+          if (/grass|turf|meadow|field|lawn/.test(grassKey)) addGrassDetail(mesh);
           for (const material of materials) {
             const standard = material as THREE.MeshStandardMaterial;
             const key = `${mesh.name} ${material.name}`.toLowerCase().replace(/[._-]\\d+/g, '').replace(/[_-]+/g, ' ');
