@@ -84,8 +84,9 @@ function normaliseCar(root: THREE.Group) {
   const scaledBox = new THREE.Box3().setFromObject(root);
   // Put the bottom of the car at local y=0.
   root.position.y -= scaledBox.min.y;
-  // Most vehicle assets face either +Z or -Z; this is a temporary default.
-  root.rotation.y = Math.PI;
+  // Preserve the GLB's authored forward axis. The forced 180-degree turn
+  // made this car model face opposite the physics forward direction.
+  root.rotation.y = 0;
   root.updateMatrixWorld(true);
 }
 
@@ -109,7 +110,14 @@ function updateGround(dt: number) {
   const origin = car.position.clone().add(new THREE.Vector3(0, 80, 0));
   raycaster.set(origin, down);
   raycaster.far = 250;
-  const hit = raycaster.intersectObjects(groundMeshes, true)[0];
+  const hits = raycaster.intersectObjects(groundMeshes, true);
+  // Use upward-facing triangles instead of depending on Blender material names.
+  const hit = hits.find(candidate => {
+    if (!candidate.face) return false;
+    const normalMatrix = new THREE.Matrix3().getNormalMatrix(candidate.object.matrixWorld);
+    const worldNormal = candidate.face.normal.clone().applyMatrix3(normalMatrix).normalize();
+    return worldNormal.dot(worldUp) > 0.55;
+  });
   if (hit) {
     const targetY = hit.point.y + 0.08;
     car.position.y = THREE.MathUtils.damp(car.position.y, targetY, 18, dt);
@@ -196,15 +204,8 @@ async function loadAssets() {
             if ('roughness' in material) standard.roughness = Math.max(0.65, standard.roughness);
           }
         }
-        // Only use actual driveable ground materials for the suspension raycast.
-        // Raycasting against every scene mesh made the car ride over roofs, barriers
-        // and grandstands whenever they happened to be below the chassis.
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        const driveable = mats.some(material => {
-          const key = material.name.toLowerCase().replace(/\\.\\d+$/, '').replace(/[\\s-]+/g, '_');
-          return ['asphalt', 'grass_ground', 'gravel', 'rubbered_line', 'runoff', 'track_surface'].includes(key);
-        });
-        if (driveable) groundMeshes.push(mesh);
+        // Include all track meshes; updateGround filters hits by upward-facing normals.
+        groundMeshes.push(mesh);
       }
     });
     const bounds = new THREE.Box3().setFromObject(track);
