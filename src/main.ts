@@ -145,7 +145,7 @@ function addGrassDetail(mesh: THREE.Mesh) {
   const bladeMaterial = new THREE.MeshStandardMaterial({
     color:0xffffff, roughness:1, side:THREE.DoubleSide, vertexColors:true
   });
-  const density = Math.min(9000, Math.max(900, Math.floor(totalArea*1.15)));
+  const density = Math.min(30000, Math.max(4000, Math.floor(totalArea*3.5)));
   const blades = new THREE.InstancedMesh(bladeGeometry,bladeMaterial,density);
   blades.name = 'APEX_PROCEDURAL_GRASS';
   blades.frustumCulled = true;
@@ -198,7 +198,7 @@ function addGrassDetail(mesh: THREE.Mesh) {
 
 function isGrassSurface(mesh: THREE.Mesh, materials: THREE.Material[]) {
   const names=(mesh.name+' '+materials.map(m=>m.name).join(' ')).toLowerCase();
-  if(/grass|turf|meadow|field|lawn|vegetation/.test(names)) return true;
+  if(/grass|turf|meadow|field|lawn|vegetation|landscape|terrain|verge|greenbelt/.test(names)) return true;
   // Some exported track meshes have generic names; detect clearly green,
   // untextured materials without scattering grass over textured road surfaces.
   return materials.some(m=>{
@@ -350,7 +350,7 @@ async function loadAssets() {
             if (!standard.map && 'color' in material) {
               let fallback: number | undefined;
               if (/asphalt|tarmac|road surface|track surface|racing line/.test(key)) fallback = 0x343638;
-              else if (/grass|turf|foliage|field|forest|terrain/.test(key)) fallback = 0x315b2b;
+              else if (/grass|turf|foliage|field|forest|terrain|landscape|verge|greenbelt/.test(key)) fallback = 0x315b2b;
               else if (/gravel|sand|runoff|dirt|earth/.test(key)) fallback = 0xa18f70;
               else if (/concrete|pit lane|paddock|cement/.test(key)) fallback = 0x777b7d;
               else if (/kerb|curb/.test(key)) fallback = 0xb9b9b9;
