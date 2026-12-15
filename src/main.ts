@@ -211,12 +211,19 @@ function isGrassSurface(mesh: THREE.Mesh, materials: THREE.Material[]) {
 
 function addBarrierCollider(mesh: THREE.Mesh) {
   const label=(mesh.name+' '+(Array.isArray(mesh.material)?mesh.material:[mesh.material]).map(m=>m.name).join(' ')).toLowerCase();
-  if(!/barrier|armco|guard.?rail|fence|wall|tyre.?barrier|tire.?barrier/.test(label)) return;
   mesh.geometry.computeBoundingBox();
   if(!mesh.geometry.boundingBox) return;
   const bounds=mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
   const size=bounds.getSize(new THREE.Vector3());
   if(size.x>180 || size.z>180 || size.y>35 || (size.x<.08 && size.z<.08)) return;
+
+  const namedObstacle=/barrier|armco|guard.?rail|fence|wall|tyre.?barrier|tire.?barrier|obstacle|curb|kerb/.test(label);
+  // Exported GLBs often contain unnamed guardrails and trackside objects.
+  // Include compact, upright meshes as collision proxies while excluding
+  // broad, nearly-flat road/terrain surfaces.
+  const uprightObstacle=size.y>.3 && size.y<18 &&
+    Math.min(size.x,size.z)<2.8 && Math.max(size.x,size.z)<180;
+  if(!namedObstacle && !uprightObstacle) return;
   barrierColliders.push(bounds);
 }
 
