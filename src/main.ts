@@ -35,7 +35,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 0.9;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9eb4c5);
@@ -43,8 +43,8 @@ scene.fog = new THREE.Fog(0x9eb4c5, 900, 6500);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 12000);
 camera.position.set(0, 7, -15);
 
-scene.add(new THREE.HemisphereLight(0xe6f2ff, 0x526044, 2.0));
-const sun = new THREE.DirectionalLight(0xffffff, 3.0);
+scene.add(new THREE.HemisphereLight(0xe6f2ff, 0x526044, 1.15));
+const sun = new THREE.DirectionalLight(0xffffff, 1.8);
 sun.position.set(-400, 900, 300);
 sun.castShadow = false;
 scene.add(sun);
@@ -85,9 +85,10 @@ function normaliseCar(root: THREE.Group) {
   const scaledBox = new THREE.Box3().setFromObject(root);
   // Put the bottom of the car at local y=0.
   root.position.y -= scaledBox.min.y;
-  // Keep the exported car model's authored forward axis (+Z) aligned with
-  // the physics and spawn-marker forward direction. Do not add a 180° flip.
-  root.rotation.y = 0;
+  // The supplied car GLB is authored nose-first along local -Z, while the
+  // simulator, spawn marker and camera use local +Z as forward. Rotate only
+  // the visual model so throttle direction and the visible nose agree.
+  root.rotation.y = Math.PI;
   root.updateMatrixWorld(true);
 }
 
@@ -253,7 +254,16 @@ function updateGround(dt: number) {
   raycaster.set(origin, down);
   raycaster.far = 1200;
   const hits = raycaster.intersectObjects(groundMeshes, true);
-  const hit = hits.find(candidate => candidate.point.y <= car!.position.y + 3);
+  const normalMatrix = new THREE.Matrix3();
+  const hit = hits.find(candidate => {
+    if (candidate.point.y > car!.position.y + 3) return false;
+    // Ignore walls, fences and vertical scenery. Absolute Y accepts imported
+    // surfaces whose Blender normals were flipped without treating walls as ground.
+    if (!candidate.face) return false;
+    normalMatrix.getNormalMatrix(candidate.object.matrixWorld);
+    const normal = candidate.face.normal.clone().applyMatrix3(normalMatrix).normalize();
+    return Math.abs(normal.y) > 0.58;
+  });
 
   if (hit) {
     const targetY = hit.point.y + 0.12;
@@ -339,6 +349,9 @@ async function loadAssets() {
               else if (/kerb|curb/.test(key)) fallback = 0xb9b9b9;
               else if (/barrier|armco|guardrail|steel/.test(key)) fallback = 0x777e83;
               else if (/bark|trunk|wood/.test(key)) fallback = 0x3d2a1b;
+              // Generic white, untextured GLB materials otherwise render as
+              // featureless white under bright outdoor lighting.
+              else if (standard.color.r > 0.92 && standard.color.g > 0.92 && standard.color.b > 0.92) fallback = 0x777b7d;
               if (fallback !== undefined) standard.color.setHex(fallback);
             }
             if ('roughness' in material) standard.roughness = Math.max(0.65, standard.roughness);
